@@ -96,6 +96,44 @@ def get_transport_from_env() -> Literal['stdio', 'streamable-http']:
     return cast(Literal['stdio', 'streamable-http'], transport)
 
 
+def get_ssl_config() -> dict[str, str]:
+    """Get the TLS settings for the streamable-http transport from environment variables.
+
+    Returns an empty dict when TLS is not configured, otherwise the `ssl_certfile` and
+    `ssl_keyfile` options understood by uvicorn.
+    """
+    certfile = os.getenv('AWS_API_MCP_SSL_CERTFILE')
+    keyfile = os.getenv('AWS_API_MCP_SSL_KEYFILE')
+
+    if not certfile and not keyfile:
+        return {}
+
+    if not certfile or not keyfile:
+        raise ValueError(
+            'AWS_API_MCP_SSL_CERTFILE and AWS_API_MCP_SSL_KEYFILE must be set together to enable TLS'
+        )
+
+    if os.getenv('AWS_API_MCP_TRANSPORT', 'stdio') != 'streamable-http':
+        raise ValueError(
+            'AWS_API_MCP_SSL_CERTFILE and AWS_API_MCP_SSL_KEYFILE can only be used when '
+            'AWS_API_MCP_TRANSPORT is set to "streamable-http"'
+        )
+
+    for key, path in (
+        ('AWS_API_MCP_SSL_CERTFILE', certfile),
+        ('AWS_API_MCP_SSL_KEYFILE', keyfile),
+    ):
+        if not os.path.isfile(path):
+            raise ValueError(f'{key} must be a path to an existing file')
+
+    return {'ssl_certfile': certfile, 'ssl_keyfile': keyfile}
+
+
+def is_loopback_host(host: str) -> bool:
+    """Check whether the given bind address is a loopback address."""
+    return host in ('localhost', '::1') or host.startswith('127.')
+
+
 def get_user_agent_extra() -> str:
     """Get the user agent extra string."""
     user_agent_extra = f'md/awslabs#mcp#aws-api-mcp-server#{__version__}'
@@ -193,6 +231,7 @@ HOST = os.getenv('AWS_API_MCP_HOST', '127.0.0.1')
 PORT = int(os.getenv('AWS_API_MCP_PORT', 8000))
 ALLOWED_HOSTS = os.getenv('AWS_API_MCP_ALLOWED_HOSTS', HOST)
 ALLOWED_ORIGINS = os.getenv('AWS_API_MCP_ALLOWED_ORIGINS', HOST)
+SSL_CONFIG = get_ssl_config()
 STATELESS_HTTP = get_env_bool('AWS_API_MCP_STATELESS_HTTP', False)
 SUPPRESS_DEPRECATION_WARNING = get_env_bool('AWS_API_MCP_SUPPRESS_DEPRECATION_WARNING', False)
 CUSTOM_SCRIPTS_DIR = os.getenv('AWS_API_MCP_AGENT_SCRIPTS_DIR')

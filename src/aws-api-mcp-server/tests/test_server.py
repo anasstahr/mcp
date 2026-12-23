@@ -901,6 +901,59 @@ def test_main_success_with_http_transport(
     )
 
 
+@patch('awslabs.aws_api_mcp_server.server.server')
+@patch('awslabs.aws_api_mcp_server.server.os.chdir')
+@patch('awslabs.aws_api_mcp_server.server.get_read_only_operations')
+@patch('awslabs.aws_api_mcp_server.server.DEFAULT_REGION', 'us-east-1')
+@patch('awslabs.aws_api_mcp_server.server.WORKING_DIRECTORY', '/tmp')
+@patch('awslabs.aws_api_mcp_server.server.TRANSPORT', 'streamable-http')
+@patch('awslabs.aws_api_mcp_server.server.HOST', '127.0.0.1')
+@patch('awslabs.aws_api_mcp_server.server.PORT', 8443)
+@patch('awslabs.aws_api_mcp_server.server.STATELESS_HTTP', False)
+@patch('awslabs.aws_api_mcp_server.server.ALLOWED_HOSTS', 'localhost')
+@patch('awslabs.aws_api_mcp_server.server.ALLOWED_ORIGINS', 'localhost')
+@patch(
+    'awslabs.aws_api_mcp_server.server.SSL_CONFIG',
+    {'ssl_certfile': '/certs/cert.pem', 'ssl_keyfile': '/certs/key.pem'},
+)
+def test_main_http_transport_with_tls(mock_get_read_only_operations, mock_chdir, mock_server):
+    """Test the TLS cert and key are handed to uvicorn when configured."""
+    mock_server.run = MagicMock()
+
+    main()
+
+    mock_server.run.assert_called_once_with(
+        transport='streamable-http',
+        host='127.0.0.1',
+        port=8443,
+        stateless_http=False,
+        allowed_hosts=['localhost'],
+        allowed_origins=['localhost'],
+        uvicorn_config={'ssl_certfile': '/certs/cert.pem', 'ssl_keyfile': '/certs/key.pem'},
+    )
+
+
+@patch('awslabs.aws_api_mcp_server.server.logger')
+@patch('awslabs.aws_api_mcp_server.server.server')
+@patch('awslabs.aws_api_mcp_server.server.os.chdir')
+@patch('awslabs.aws_api_mcp_server.server.get_read_only_operations')
+@patch('awslabs.aws_api_mcp_server.server.DEFAULT_REGION', 'us-east-1')
+@patch('awslabs.aws_api_mcp_server.server.WORKING_DIRECTORY', '/tmp')
+@patch('awslabs.aws_api_mcp_server.server.TRANSPORT', 'streamable-http')
+@patch('awslabs.aws_api_mcp_server.server.HOST', '0.0.0.0')
+@patch('awslabs.aws_api_mcp_server.server.SSL_CONFIG', {})
+def test_main_http_transport_warns_without_tls_on_non_loopback(
+    mock_get_read_only_operations, mock_chdir, mock_server, mock_logger
+):
+    """Test a clear-text warning is logged for non-loopback binds without TLS."""
+    mock_server.run = MagicMock()
+
+    main()
+
+    assert any('without TLS' in str(call.args[0]) for call in mock_logger.warning.call_args_list)
+    assert 'uvicorn_config' not in mock_server.run.call_args.kwargs
+
+
 @patch('awslabs.aws_api_mcp_server.server.os.chdir')
 @patch('awslabs.aws_api_mcp_server.server.get_read_only_operations')
 @patch('awslabs.aws_api_mcp_server.server.READ_OPERATIONS_ONLY_MODE', True)

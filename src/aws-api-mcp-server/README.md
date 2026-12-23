@@ -181,6 +181,36 @@ Once the server is running, connect to it using the following configuration (ens
 
 **Note**: Replace `127.0.0.1` with your custom host if you've set `AWS_API_MCP_HOST` to a different value.
 
+#### Serving HTTPS (TLS)
+
+To serve HTTPS directly, also set `AWS_API_MCP_SSL_CERTFILE` and `AWS_API_MCP_SSL_KEYFILE` to a PEM encoded certificate and private key:
+
+```bash
+AWS_API_MCP_TRANSPORT=streamable-http \
+AUTH_TYPE=no-auth \
+AWS_API_MCP_SSL_CERTFILE=/path/to/cert.pem \
+AWS_API_MCP_SSL_KEYFILE=/path/to/key.pem \
+uvx awslabs.aws-api-mcp-server@latest
+```
+
+Then connect with an `https://` URL. The certificate must be valid for the host name used in the URL and trusted by the client:
+
+```json
+{
+  "mcpServers": {
+    "awslabs.aws-api-mcp-server": {
+      "type": "streamableHttp",
+      "url": "https://127.0.0.1:8000/mcp",
+      "autoApprove": [],
+      "disabled": false,
+      "timeout": 60
+    }
+  }
+}
+```
+
+The server does not start if only one of the two variables is set, if a file does not exist, or if the transport is not `streamable-http`. Without TLS the server keeps serving plain HTTP, and logs a warning when it is bound to a non-loopback address. If you terminate TLS at a reverse proxy or load balancer instead, leave both variables unset.
+
 ### 🔒 HTTP Mode Security Considerations
 
 **IMPORTANT**: When using HTTP mode (`streamable-http`), please be aware of the following security considerations:
@@ -191,7 +221,8 @@ Once the server is running, connect to it using the following configuration (ens
   - Bind to localhost (`127.0.0.1`) when possible
   - Configure firewall rules to restrict access
 - **Encryption in Transit**: We **strongly recommend** adding encryption in transit when using HTTP mode:
-  - Use HTTPS with TLS/SSL certificates
+  - Use HTTPS with TLS/SSL certificates: set `AWS_API_MCP_SSL_CERTFILE` and `AWS_API_MCP_SSL_KEYFILE` to serve HTTPS directly, or terminate TLS at a reverse proxy or load balancer in front of the server. The server logs a warning when it is bound to a non-loopback address without TLS
+  - When using OAuth, the authorization server endpoints (`AUTH_ISSUER`, `AUTH_JWKS_URI`) must also be served over HTTPS, as required by the [MCP authorization specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization#communication-security)
   - Avoid transmitting sensitive data over unencrypted HTTP connections
 
 ## 🏗️ Self-host on AgentCore Runtime
@@ -222,6 +253,8 @@ See [DEPLOYMENT.md](https://github.com/awslabs/mcp/blob/main/src/aws-api-mcp-ser
 | `AWS_API_MCP_ALLOWED_HOSTS`                                       | ❌ No                       | `AWS_API_MCP_HOST`                                       | Comma-separated list of allowed host hostnames for HTTP requests. Used to validate the `Host` header in incoming requests. Set to `*` to allow all hosts (not recommended for production). Port numbers are automatically stripped during validation. Only used when `AWS_API_MCP_TRANSPORT` is set to `"streamable-http"`.                                                                                                                                                                                                                                                                                                  |
 | `AWS_API_MCP_ALLOWED_ORIGINS`                                     | ❌ No                       | `AWS_API_MCP_HOST`                                       | Comma-separated list of allowed origin hostnames for HTTP requests. Used to validate the `Origin` header in incoming requests. Set to `*` to allow all origins (not recommended for production). Port numbers are automatically stripped during validation. Only used when `AWS_API_MCP_TRANSPORT` is set to `"streamable-http"`.                                                                                                                                                                                                                                                                                            |
 | `AWS_API_MCP_STATELESS_HTTP`                                      | ❌ No                       | `"false"`                                                | ⚠️ **WARNING: We strongly recommend keeping this set to "false" due to significant security implications.** When set to "true", creates a completely fresh transport for each request with no session tracking or state persistence between requests. Only used when `AWS_API_MCP_TRANSPORT` is set to `"streamable-http"`.                                                                                                                                                                                                                                                                                                      |
+| `AWS_API_MCP_SSL_CERTFILE`                                        | ❌ No                       | -                                                        | Path to a PEM encoded TLS certificate (chain) file. When set together with `AWS_API_MCP_SSL_KEYFILE`, the server serves HTTPS. Only used when `AWS_API_MCP_TRANSPORT` is set to `"streamable-http"`; the server refuses to start if only one of the two is set or a file does not exist. If TLS is terminated at a reverse proxy or load balancer instead, leave both unset. Certificates are read at startup, so restart the server after renewing them. |
+| `AWS_API_MCP_SSL_KEYFILE`                                         | ❌ No                       | -                                                        | Path to the PEM encoded private key file for `AWS_API_MCP_SSL_CERTFILE`. Keep this file readable only by the user running the server. |
 | `AWS_API_MCP_SUPPRESS_DEPRECATION_WARNING`                        | ❌ No                       | `"false"`                                                | When set to "true", suppresses the deprecation notice that is otherwise shown at server startup, in the server instructions, and in tool descriptions. The notice recommends migrating to the AWS MCP Server; see the [migration guide](https://github.com/awslabs/mcp/blob/main/src/aws-api-mcp-server/MIGRATION.md).                                                                                                                                                                                                                                                                                                            |
 | `AUTH_TYPE`                                                       | ❌ No                       | -                                                | Only used when `AWS_API_MCP_TRANSPORT` is set to `"streamable-http"`. Authentication type for the MCP server. When set to `"no-auth"`, disables authentication. When set to `"oauth"`, enables OAuth authentication and requires `AUTH_ISSUER`, `AUTH_JWKS_URI` and one of `AUTH_AUDIENCE` or `AUTH_CLIENT_ID` to be configured.                                                                                                                                                                                                                                                                                            |
 | `AUTH_ISSUER`                                                     | ❌ No                       | -                                                        | Only used when `AWS_API_MCP_TRANSPORT` is set to `"streamable-http"`. OAuth issuer URL for JWT token validation. The issuer that will be validated in JWT tokens. Example: `"https://your-auth-provider.com/"`. Required when `AUTH_TYPE` is set to `"oauth"`.                                                                                                                                                                                                                                                                                                                                                                        |
